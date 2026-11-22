@@ -6,34 +6,37 @@ open System.Threading.Tasks
 open JasperFx.Events
 open Marten
 open Marten.Events.Aggregation
-open Marten.Events.Projections
 open Weasel.Postgresql.Tables
 open Shared
+open VersionedProjection
 
-/// Projects the todo events into a plain `todo` table (inline, so the row is
-/// written in the same transaction as the event). Marten owns the table's DDL via
-/// `SchemaObjects`; reads go through Dapper.FSharp (see EventStorage).
-type TodoProjection() as this =
-    inherit EventProjection()
+let private buildTodoTable (tableName: string) =
+    let table = Table tableName
+    table.AddColumn<Guid>("id").AsPrimaryKey() |> ignore
+    table.AddColumn<string>("tenant_id").NotNull() |> ignore
+    table.AddColumn<string>("description").NotNull() |> ignore
+    table.AddColumn<DateTimeOffset>("created").NotNull() |> ignore
+    table.AddColumn<DateTimeOffset>("completed") |> ignore
+    table.AddColumn<DateTimeOffset>("deleted") |> ignore
 
-    do
-        let table = Table("todo")
-        table.AddColumn<Guid>("id").AsPrimaryKey() |> ignore
-        table.AddColumn<string>("tenant_id").NotNull() |> ignore
-        table.AddColumn<string>("description").NotNull() |> ignore
-        table.AddColumn<DateTimeOffset>("created").NotNull() |> ignore
-        table.AddColumn<DateTimeOffset>("completed") |> ignore
-        table.AddColumn<DateTimeOffset>("deleted") |> ignore
+    table.AddColumn<string>("status").NotNull().DefaultValueByString(TodoStatus.toString Current)
+    |> ignore
 
-        table.AddColumn<string>("status").NotNull().DefaultValueByString(TodoStatus.toString Current)
-        |> ignore
+    let index = IndexDefinition $"idx_{tableName}_tenant_status"
+    index.Columns <- [| "tenant_id"; "status" |]
+    table.Indexes.Add index
+    table
 
-        let index = IndexDefinition "idx_todo_tenant_status"
-        index.Columns <- [| "tenant_id"; "status" |]
-        table.Indexes.Add index
-        this.SchemaObjects.Add table
+/// Projects the todo events into a plain todo table (inline, so the row is written
+/// in the same transaction as the event). The table name carries the projection's
+/// fingerprint (see VersionedProjection); reads go through Dapper.FSharp using
+/// `TableName` (see EventStorage). Bump the version when the SQL below changes
+/// without the table changing.
+type TodoProjection() =
+    inherit VersionedProjection("todo", 1, buildTodoTable)
 
-    override _.ApplyAsync(ops: IDocumentOperations, e: IEvent, _: CancellationToken) : ValueTask =
+    override this.ApplyAsync(ops: IDocumentOperations, e: IEvent, _: CancellationToken) : ValueTask =
+        let table = this.TableName
         let current = TodoStatus.toString Current
         let completed = TodoStatus.toString Completed
         let deleted = TodoStatus.toString Deleted
@@ -43,7 +46,7 @@ type TodoProjection() as this =
             match event with
             | TodoCreated data ->
                 ops.QueueSqlCommand(
-                    "insert into todo (id, tenant_id, description, created, status) values (?, ?, ?, ?, ?)",
+                    $"insert into {table} (id, tenant_id, description, created, status) values (?, ?, ?, ?, ?)",
                     data.Id,
                     e.TenantId,
                     data.Description,
@@ -53,7 +56,7 @@ type TodoProjection() as this =
             | TodoCompleted ->
                 // Deleted wins: completing an already deleted todo leaves it deleted.
                 ops.QueueSqlCommand(
-                    "update todo set completed = ?, status = case when status = ? then status else ? end where id = ?",
+                    $"update {table} set completed = ?, status = case when status = ? then status else ? end where id = ?",
                     e.Timestamp,
                     deleted,
                     completed,
@@ -61,7 +64,7 @@ type TodoProjection() as this =
                 )
             | TodoDeleted ->
                 ops.QueueSqlCommand(
-                    "update todo set deleted = ?, status = ? where id = ?",
+                    $"update {table} set deleted = ?, status = ? where id = ?",
                     e.Timestamp,
                     deleted,
                     e.StreamId

@@ -19,8 +19,6 @@ type TodoRow =
         status: string
     }
 
-let private todoTable = table'<TodoRow> "todo"
-
 let private asOffset (dateTime: DateTime) =
     let utc = DateTime.SpecifyKind(dateTime, DateTimeKind.Utc)
     DateTimeOffset utc
@@ -34,7 +32,10 @@ let private toTodo (row: TodoRow) : Todo =
         Deleted = Option.map asOffset row.deleted
     }
 
-type EventStorage(store: IDocumentStore, dataSource: NpgsqlDataSource) =
+/// `todoTableName` is the projection's fingerprinted table (TodoProjection.TableName).
+type EventStorage(store: IDocumentStore, dataSource: NpgsqlDataSource, todoTableName: string) =
+    let todoTable = table'<TodoRow> todoTableName
+
     member _.AddTodo(tenantId: string, data: CreatedData) =
         task {
             use session = store.LightweightSession(tenantId)

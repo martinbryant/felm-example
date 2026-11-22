@@ -12,6 +12,8 @@ open Dapper.FSharp.PostgreSQL
 open Npgsql
 open EventStore
 open Projections
+open VersionedProjection
+open Reconciler
 open Shared
 open Microsoft.AspNetCore.Authentication.JwtBearer
 open Microsoft.AspNetCore.Builder
@@ -28,7 +30,8 @@ let private tenantId (context: HttpContext) =
 let private eventStorage (context: HttpContext) =
     let store = context.GetService<IDocumentStore>()
     let dataSource = context.GetService<NpgsqlDataSource>()
-    EventStorage(store, dataSource)
+    let projection = context.GetService<TodoProjection>()
+    EventStorage(store, dataSource, projection.TableName)
 
 let private forbidden =
     RequestErrors.FORBIDDEN "You don't have permission to do this"
@@ -227,6 +230,10 @@ let marten (services: IServiceCollection) =
         NpgsqlDataSource.Create connectionString)
     |> ignore
 
+    let todoProjection = TodoProjection()
+    services.AddSingleton<TodoProjection> todoProjection |> ignore
+    services.AddSingleton<VersionedProjection> todoProjection |> ignore
+
     services
         .AddMarten(fun (options: StoreOptions) ->
             let config = services.BuildServiceProvider().GetService<IConfiguration>()
@@ -236,7 +243,7 @@ let marten (services: IServiceCollection) =
             options.AutoCreateSchemaObjects <- AutoCreate.CreateOrUpdate
             options.Events.TenancyStyle <- TenancyStyle.Conjoined
 
-            options.Projections.Add(TodoProjection(), ProjectionLifecycle.Inline)
+            options.Projections.Add(todoProjection, ProjectionLifecycle.Inline)
             options.Projections.Add(TodoHistoryProjection(), ProjectionLifecycle.Live)
 
             let configureJson (serializerOptions: JsonSerializerOptions) =
@@ -244,10 +251,10 @@ let marten (services: IServiceCollection) =
                 serializerOptions.Converters.Add converter
 
             options.UseSystemTextJsonForSerialization(configure = configureJson))
-        // Marten creates its tables lazily on first use, but Dapper reads `todo`
-        // without going through Marten, so create the schema when the app starts.
-        .ApplyAllDatabaseChangesOnStartup()
     |> ignore
+
+
+    services.AddHostedService<ProjectionReconciler>() |> ignore
 
     services
 
