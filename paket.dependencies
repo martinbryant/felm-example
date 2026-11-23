@@ -15,3 +15,7 @@ nuget Fsharp.Core
 
 nuget Fake.Core.Target ~> 6
 nuget Fake.IO.FileSystem ~> 6
+
+nuget Microsoft.NET.Test.Sdk
+nuget xunit.v3
+nuget xunit.runner.visualstudio

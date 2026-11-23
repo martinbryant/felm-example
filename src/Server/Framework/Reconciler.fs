@@ -137,7 +137,11 @@ let reconcile (services: IServiceProvider) (cancellation: CancellationToken) : T
             let isCurrent = stored = Some projection.Fingerprint
 
             if isCurrent then
-                logger.LogInformation("Projection {Name} is current ({Fingerprint})", projection.Key, projection.Fingerprint)
+                logger.LogInformation(
+                    "Projection {Name} is current ({Fingerprint})",
+                    projection.Key,
+                    projection.Fingerprint
+                )
             else
                 logger.LogInformation(
                     "Rebuilding projection {Name} into {Table} (was {Stored})",

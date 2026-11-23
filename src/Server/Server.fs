@@ -4,9 +4,6 @@ open System
 open System.Security.Claims
 open System.Text.Json
 open System.Text.Json.Serialization
-open JasperFx
-open JasperFx.Events.Projections
-open JasperFx.MultiTenancy
 open Marten
 open Dapper.FSharp.PostgreSQL
 open Npgsql
@@ -239,20 +236,8 @@ let marten (services: IServiceCollection) =
             let config = services.BuildServiceProvider().GetService<IConfiguration>()
             let connectionString = config.GetConnectionString "Db"
 
-            options.Connection connectionString
-            options.AutoCreateSchemaObjects <- AutoCreate.CreateOrUpdate
-            options.Events.TenancyStyle <- TenancyStyle.Conjoined
-
-            options.Projections.Add(todoProjection, ProjectionLifecycle.Inline)
-            options.Projections.Add(TodoHistoryProjection(), ProjectionLifecycle.Live)
-
-            let configureJson (serializerOptions: JsonSerializerOptions) =
-                let converter = JsonFSharpConverter()
-                serializerOptions.Converters.Add converter
-
-            options.UseSystemTextJsonForSerialization(configure = configureJson))
+            StoreConfig.configure connectionString todoProjection options)
     |> ignore
-
 
     services.AddHostedService<ProjectionReconciler>() |> ignore
 

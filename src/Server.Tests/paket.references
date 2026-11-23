@@ -1,0 +1,9 @@
+FSharp.Core
+Microsoft.NET.Test.Sdk
+xunit.v3
+xunit.runner.visualstudio
+Marten
+Npgsql
+Dapper
+Dapper.FSharp
+Microsoft.Extensions.Logging
