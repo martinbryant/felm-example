@@ -138,7 +138,8 @@ let ``a new todo is stored as TodoCreatedV2 and keeps its priority`` () =
             }
 
         do! storage.AddTodo(tenantA, data)
-        let! todo = storage.GetTodo(tenantA, id)
+        let! found = storage.GetTodo(tenantA, id)
+        let todo = Option.get found
 
         Assert.Equal("high", todo.Priority)
 

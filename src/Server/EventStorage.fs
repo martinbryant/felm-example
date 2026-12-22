@@ -5,6 +5,9 @@ open Marten
 open Npgsql
 open System
 open Shared
+open EventWriter
+open QueryReader
+open AggregateReader
 
 /// A row of the `todo` table; field names are the column names.
 [<CLIMutable>]
@@ -39,83 +42,67 @@ type EventStorage(store: IDocumentStore, dataSource: NpgsqlDataSource, todoTable
     let todoTable = table'<TodoRow> todoTableName
 
     member _.AddTodo(tenantId: string, data: CreatedData) =
-        task {
-            use session = store.LightweightSession(tenantId)
+        let event = TodoCreatedV2 data
 
-            let event = TodoCreatedV2 data
-            let todoId = data.Id
-
-            session.Events.Append(todoId, event) |> ignore
-
-            do! session.SaveChangesAsync()
+        events {
+            use_store store
+            use_tenant_id tenantId
+            start_stream data.Id event
+            save
         }
-        |> Async.AwaitTask
 
     member _.CompleteTodo(tenantId: string, id: Guid) =
-        task {
-            use session = store.LightweightSession(tenantId)
+        let event = TodoCompleted
 
-            let event = TodoCompleted
-            let todoId = id
-
-            session.Events.Append(todoId, event) |> ignore
-
-            do! session.SaveChangesAsync()
+        events {
+            use_store store
+            use_tenant_id tenantId
+            append id event
+            save
         }
-        |> Async.AwaitTask
 
     member _.RemoveTodo(tenantId: string, id: Guid) =
-        task {
-            use session = store.LightweightSession(tenantId)
+        let event = TodoDeleted
 
-            let event = TodoDeleted
-            let todoId = id
-
-            session.Events.Append(todoId, event) |> ignore
-
-            do! session.SaveChangesAsync()
+        events {
+            use_store store
+            use_tenant_id tenantId
+            append id event
+            save
         }
-        |> Async.AwaitTask
 
     member _.GetTodo(tenantId: string, id: Guid) =
-        task {
-            use! connection = dataSource.OpenConnectionAsync()
+        let todoQuery =
+            select {
+                for todoRow in todoTable do
+                    where (todoRow.tenant_id = tenantId && todoRow.id = id)
+            }
 
-            let! rows =
-                select {
-                    for row in todoTable do
-                        where (row.tenant_id = tenantId && row.id = id)
-                }
-                |> connection.SelectAsync<TodoRow>
-
-            return rows |> Seq.tryHead |> Option.map toTodo |> Option.toObj
+        row {
+            use_data_source dataSource
+            query todoQuery
+            map toTodo
         }
-        |> Async.AwaitTask
 
     member _.GetTodos(tenantId: string, status: TodoStatus) =
-        task {
-            use! connection = dataSource.OpenConnectionAsync()
+        let statusText = TodoStatus.toString status
 
-            let statusText = TodoStatus.toString status
+        let todosQuery =
+            select {
+                for todoRow in todoTable do
+                    where (todoRow.tenant_id = tenantId && todoRow.status = statusText)
+                    orderBy todoRow.created
+            }
 
-            let! rows =
-                select {
-                    for row in todoTable do
-                        where (row.tenant_id = tenantId && row.status = statusText)
-                        orderBy row.created
-                }
-                |> connection.SelectAsync<TodoRow>
-
-            return rows |> Seq.map toTodo |> List.ofSeq
+        rows {
+            use_data_source dataSource
+            query todosQuery
+            map toTodo
         }
-        |> Async.AwaitTask
 
     member _.GetHistory(tenantId: string, id: Guid) =
-        task {
-            use session = store.LightweightSession(tenantId)
-
-            let! events = session.Events.AggregateStreamAsync<TodoHistory> id
-
-            return events
+        aggregate<TodoHistory> {
+            use_store store
+            use_tenant_id tenantId
+            stream id
         }
-        |> Async.AwaitTask

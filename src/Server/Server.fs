@@ -94,13 +94,11 @@ let private getTodo (id: Guid) : HttpHandler =
         task {
             let storage = eventStorage context
             let tenant = tenantId context
-            let! todo = storage.GetTodo(tenant, id)
-            let isMissing = isNull (box todo)
+            let! found = storage.GetTodo(tenant, id)
 
-            if isMissing then
-                return! notFound next context
-            else
-                return! json todo next context
+            match found with
+            | None -> return! notFound next context
+            | Some todo -> return! json todo next context
         }
 
 let private getHistory (id: Guid) : HttpHandler =
@@ -108,12 +106,11 @@ let private getHistory (id: Guid) : HttpHandler =
         task {
             let storage = eventStorage context
             let tenant = tenantId context
-            let! history = storage.GetHistory(tenant, id)
-            let isMissing = isNull (box history)
+            let! found = storage.GetHistory(tenant, id)
 
-            if isMissing then
-                return! notFound next context
-            else
+            match found with
+            | None -> return! notFound next context
+            | Some history ->
                 let entries = List.map toEntry history.Items
                 return! json entries next context
         }
@@ -172,9 +169,13 @@ let private createTodo: HttpHandler =
 
                 do! storage.AddTodo(tenant, data)
 
-                let! todo = storage.GetTodo(tenant, id)
-                let created = setStatusCode 201 >=> json todo
-                return! created next context
+                let! created = storage.GetTodo(tenant, id)
+
+                match created with
+                | None -> return! setStatusCode 500 next context
+                | Some todo ->
+                    let respond = setStatusCode 201 >=> json todo
+                    return! respond next context
         }
 
 let private completeTodo (id: Guid) : HttpHandler =
@@ -184,14 +185,16 @@ let private completeTodo (id: Guid) : HttpHandler =
             let storage = eventStorage context
             let tenant = tenantId context
             let! existing = storage.GetTodo(tenant, id)
-            let isMissing = isNull (box existing)
 
-            if isMissing then
-                return! notFound next context
-            else
+            match existing with
+            | None -> return! notFound next context
+            | Some _ ->
                 do! storage.CompleteTodo(tenant, id)
-                let! todo = storage.GetTodo(tenant, id)
-                return! json todo next context
+                let! completed = storage.GetTodo(tenant, id)
+
+                match completed with
+                | None -> return! setStatusCode 500 next context
+                | Some todo -> return! json todo next context
         }
 
 let private removeTodo (id: Guid) : HttpHandler =
@@ -201,11 +204,10 @@ let private removeTodo (id: Guid) : HttpHandler =
             let storage = eventStorage context
             let tenant = tenantId context
             let! existing = storage.GetTodo(tenant, id)
-            let isMissing = isNull (box existing)
 
-            if isMissing then
-                return! notFound next context
-            else
+            match existing with
+            | None -> return! notFound next context
+            | Some _ ->
                 do! storage.RemoveTodo(tenant, id)
                 return! setStatusCode 204 next context
         }

@@ -9,6 +9,9 @@
     <None Include="paket.references" />
     <Compile Include="Framework/VersionedProjection.fs" />
     <Compile Include="Framework/Reconciler.fs" />
+    <Compile Include="Framework/EventWriter.fs" />
+    <Compile Include="Framework/QueryReader.fs" />
+    <Compile Include="Framework/AggregateReader.fs" />
     <Compile Include="Projections.fs" />
     <Compile Include="EventUpcasters.fs" />
     <Compile Include="StoreConfig.fs" />
