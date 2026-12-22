@@ -107,15 +107,25 @@ let private rebuild (store: IDocumentStore) (projection: VersionedProjection) (c
     }
 
 /// Runs `work` holding a session-level advisory lock, and always releases it, even if
-/// `work` throws (the error is rethrown afterwards). The lock must not be taken inside a
+/// `work` throws (the error is rethrown afterwards; if both `work` and the unlock fail,
+/// `work`'s error wins). Cancellation only interrupts waiting for the lock, never the
+/// unlock. The lock must not be taken inside a
 /// transaction: Marten's rebuild waits for any open transaction in the database that
 /// might still fill a gap in the event sequence, so a transaction held open across the
 /// rebuild stalls it forever. Nor can we rely on the pool to drop the lock: Npgsql only
 /// resets a session when the connection is next taken from the pool, so it would stay
 /// held while idle. `task` can't await inside `finally`, hence the explicit capture.
-let withAdvisoryLock (connection: NpgsqlConnection) (key: int64) (work: unit -> Task) : Task =
+let withAdvisoryLock
+    (connection: NpgsqlConnection)
+    (key: int64)
+    (cancellation: CancellationToken)
+    (work: unit -> Task)
+    : Task =
     task {
-        let! _ = connection.ExecuteAsync $"select pg_advisory_lock({key})"
+        let lockCommand =
+            CommandDefinition($"select pg_advisory_lock({key})", cancellationToken = cancellation)
+
+        let! _ = connection.ExecuteAsync lockCommand
 
         let! failure =
             task {
@@ -126,9 +136,19 @@ let withAdvisoryLock (connection: NpgsqlConnection) (key: int64) (work: unit -> 
                     return Some error
             }
 
-        let! _ = connection.ExecuteAsync $"select pg_advisory_unlock({key})"
+        let unlockCommand = CommandDefinition $"select pg_advisory_unlock({key})"
+
+        let! unlockFailure =
+            task {
+                try
+                    let! _ = connection.ExecuteAsync unlockCommand
+                    return None
+                with error ->
+                    return Some error
+            }
 
         failure
+        |> Option.orElse unlockFailure
         |> Option.iter (fun error -> ExceptionDispatchInfo.Capture(error).Throw())
     }
 
@@ -190,7 +210,7 @@ let reconcile (services: IServiceProvider) (cancellation: CancellationToken) : T
             }
             :> Task
 
-        do! withAdvisoryLock lockConnection lockKey reconcileAll
+        do! withAdvisoryLock lockConnection lockKey cancellation reconcileAll
     }
 
 /// Runs `reconcile` in `StartingAsync`. The host runs every service's StartingAsync

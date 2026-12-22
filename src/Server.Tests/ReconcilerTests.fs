@@ -1,6 +1,7 @@
 module ReconcilerTests
 
 open System
+open System.Threading
 open System.Threading.Tasks
 open Dapper
 open Xunit
@@ -30,7 +31,7 @@ let ``the advisory lock is held while the work runs and released afterwards`` ()
             }
             :> Task
 
-        do! Reconciler.withAdvisoryLock lockConnection 7301002L work
+        do! Reconciler.withAdvisoryLock lockConnection 7301002L CancellationToken.None work
         let! heldAfter = heldAdvisoryLocks app 7301002L
 
         Assert.Equal(1, heldDuring)
@@ -49,7 +50,7 @@ let ``the advisory lock is released and the error rethrown when the work fails``
             task { failwith "rebuild failed" } :> Task
 
         let! error =
-            Assert.ThrowsAsync<Exception>(fun () -> Reconciler.withAdvisoryLock lockConnection 7301003L work)
+            Assert.ThrowsAsync<Exception>(fun () -> Reconciler.withAdvisoryLock lockConnection 7301003L CancellationToken.None work)
 
         let! heldAfter = heldAdvisoryLocks app 7301003L
 

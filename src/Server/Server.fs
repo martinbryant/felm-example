@@ -133,7 +133,11 @@ let parseNewTodo (json: string) : NewTodo = requestSerializer.Deserialize<NewTod
 
 /// Checks a create request. The error is the message for a 400 response.
 let validate (body: NewTodo) : Result<string * Priority, string> =
-    if isNull (box body) || not (Todo.isValid body.Description) then
+    let boxed = box body
+    let isMissing = isNull boxed
+    let isValid = not isMissing && Todo.isValid body.Description
+
+    if not isValid then
         Error "A description is required"
     else
         let priority =

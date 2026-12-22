@@ -16,7 +16,9 @@ let private buildTodoTable (tableName: string) =
     table.AddColumn<string>("tenant_id").NotNull() |> ignore
     table.AddColumn<string>("description").NotNull() |> ignore
 
-    table.AddColumn<string>("priority").NotNull().DefaultValueByString(Priority.toString Medium)
+    let defaultPriority = Priority.toString Medium
+
+    table.AddColumn<string>("priority").NotNull().DefaultValueByString defaultPriority
     |> ignore
 
     table.AddColumn<DateTimeOffset>("created").NotNull() |> ignore

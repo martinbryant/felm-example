@@ -12,6 +12,7 @@ type CreatedDataV1 = { Id: Guid; Description: string }
 /// The whole event union as it was at v1. The stored JSON is this union's encoding
 /// (`{"Case":"TodoCreated","Fields":[...]}`), and `todo_created` is the type name
 /// Marten derived from its `TodoCreated` case.
+[<RequireQualifiedAccess>]
 type TodoEventV1 =
     | TodoCreated of CreatedDataV1
     | TodoCompleted
@@ -19,7 +20,7 @@ type TodoEventV1 =
 
 let private upcastCreated (old: TodoEventV1) : TodoEvent =
     match old with
-    | TodoCreated data ->
+    | TodoEventV1.TodoCreated data ->
         let current: CreatedData =
             {
                 Id = data.Id

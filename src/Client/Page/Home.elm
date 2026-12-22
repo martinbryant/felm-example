@@ -234,17 +234,24 @@ viewTodos model =
 viewPriorityPicker : Priority -> Html Msg
 viewPriorityPicker chosen =
     let
-        toMsg value =
-            Todo.priorityFromValue value
+        toMsg chosenValue =
+            Todo.priorityFromValue chosenValue
                 |> Maybe.withDefault Medium
                 |> PriorityChanged
 
         viewOption priority =
+            let
+                optionValue =
+                    Todo.priorityValue priority
+
+                label =
+                    Todo.priorityLabel priority
+            in
             option
-                [ value (Todo.priorityValue priority)
+                [ value optionValue
                 , selected (priority == chosen)
                 ]
-                [ text (Todo.priorityLabel priority) ]
+                [ text label ]
 
         options =
             List.map viewOption Todo.priorities
@@ -259,6 +266,9 @@ viewPriorityPicker chosen =
 viewTodo : Todo -> Html Msg
 viewTodo todo =
     let
+        priorityLabel =
+            Todo.priorityLabel todo.priority
+
         deleted =
             Todo.isDeleted todo
 
@@ -272,5 +282,5 @@ viewTodo todo =
             ]
         ]
         [ a [ Route.href (Route.Todo todo.id), class "hover:underline" ] [ text todo.description ]
-        , span [ class "ml-2 text-xs text-gray-500 no-underline" ] [ text (Todo.priorityLabel todo.priority) ]
+        , span [ class "ml-2 text-xs text-gray-500 no-underline" ] [ text priorityLabel ]
         ]
