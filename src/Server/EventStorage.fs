@@ -13,6 +13,7 @@ type TodoRow =
         id: Guid
         tenant_id: string
         description: string
+        priority: string
         created: DateTime
         completed: DateTime option
         deleted: DateTime option
@@ -27,6 +28,7 @@ let private toTodo (row: TodoRow) : Todo =
     {
         Id = row.id
         Description = row.description
+        Priority = row.priority
         Created = asOffset row.created
         Completed = Option.map asOffset row.completed
         Deleted = Option.map asOffset row.deleted
@@ -40,7 +42,7 @@ type EventStorage(store: IDocumentStore, dataSource: NpgsqlDataSource, todoTable
         task {
             use session = store.LightweightSession(tenantId)
 
-            let event = TodoCreated data
+            let event = TodoCreatedV2 data
             let todoId = data.Id
 
             session.Events.Append(todoId, event) |> ignore

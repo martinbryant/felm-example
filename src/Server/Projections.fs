@@ -15,6 +15,10 @@ let private buildTodoTable (tableName: string) =
     table.AddColumn<Guid>("id").AsPrimaryKey() |> ignore
     table.AddColumn<string>("tenant_id").NotNull() |> ignore
     table.AddColumn<string>("description").NotNull() |> ignore
+
+    table.AddColumn<string>("priority").NotNull().DefaultValueByString(Priority.toString Medium)
+    |> ignore
+
     table.AddColumn<DateTimeOffset>("created").NotNull() |> ignore
     table.AddColumn<DateTimeOffset>("completed") |> ignore
     table.AddColumn<DateTimeOffset>("deleted") |> ignore
@@ -44,12 +48,15 @@ type TodoProjection() =
         match e.Data with
         | :? TodoEvent as event ->
             match event with
-            | TodoCreated data ->
+            | TodoCreatedV2 data ->
+                let priority = Priority.toString data.Priority
+
                 ops.QueueSqlCommand(
-                    $"insert into {table} (id, tenant_id, description, created, status) values (?, ?, ?, ?, ?)",
+                    $"insert into {table} (id, tenant_id, description, priority, created, status) values (?, ?, ?, ?, ?, ?)",
                     data.Id,
                     e.TenantId,
                     data.Description,
+                    priority,
                     e.Timestamp,
                     current
                 )

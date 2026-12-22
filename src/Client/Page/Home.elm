@@ -1,13 +1,13 @@
 module Page.Home exposing (Model, Msg, init, toSession, update, view)
 
 import Api
-import Html exposing (Html, a, button, div, form, input, li, ol, p, text)
-import Html.Attributes exposing (class, classList, disabled, placeholder, type_, value)
+import Html exposing (Html, a, button, div, form, input, li, ol, option, p, select, span, text)
+import Html.Attributes exposing (class, classList, disabled, placeholder, selected, type_, value)
 import Html.Events exposing (onInput, onSubmit)
 import Json.Decode as Decode
 import Route
 import Session exposing (Session)
-import Todo exposing (Todo)
+import Todo exposing (Priority(..), Todo)
 import Ui
 
 
@@ -15,6 +15,7 @@ type alias Model =
     { session : Session
     , todos : Status (List Todo)
     , input : String
+    , priority : Priority
     , filter : Filter
     }
 
@@ -35,6 +36,7 @@ type Status a
 type Msg
     = GotTodos (Result Api.Error (List Todo))
     | InputChanged String
+    | PriorityChanged Priority
     | FilterClicked Filter
     | SubmitClicked
     | AddedTodo (Result Api.Error Todo)
@@ -45,6 +47,7 @@ init session =
     ( { session = session
       , todos = Loading
       , input = ""
+      , priority = Medium
       , filter = Current
       }
     , case Session.cred session of
@@ -98,6 +101,9 @@ update msg model =
         InputChanged input ->
             ( { model | input = input }, Cmd.none, Nothing )
 
+        PriorityChanged priority ->
+            ( { model | priority = priority }, Cmd.none, Nothing )
+
         FilterClicked filter ->
             ( { model | filter = filter }
             , case Session.cred model.session of
@@ -122,7 +128,7 @@ update msg model =
                     Just cred ->
                         let
                             body =
-                                Todo.encodeNew description
+                                Todo.encodeNew description model.priority
                         in
                         ( { model | input = "" }
                         , Api.post cred "/api/todo" body Todo.decoder AddedTodo
@@ -214,6 +220,7 @@ viewTodos model =
                 , onInput InputChanged
                 ]
                 []
+            , viewPriorityPicker model.priority
             , button
                 [ type_ "submit"
                 , Ui.primaryButton
@@ -222,6 +229,31 @@ viewTodos model =
                 [ text "Add" ]
             ]
         ]
+
+
+viewPriorityPicker : Priority -> Html Msg
+viewPriorityPicker chosen =
+    let
+        toMsg value =
+            Todo.priorityFromValue value
+                |> Maybe.withDefault Medium
+                |> PriorityChanged
+
+        viewOption priority =
+            option
+                [ value (Todo.priorityValue priority)
+                , selected (priority == chosen)
+                ]
+                [ text (Todo.priorityLabel priority) ]
+
+        options =
+            List.map viewOption Todo.priorities
+    in
+    select
+        [ class "rounded border border-gray-300 px-2 py-2 focus:border-teal-500 focus:outline-none"
+        , onInput toMsg
+        ]
+        options
 
 
 viewTodo : Todo -> Html Msg
@@ -239,4 +271,6 @@ viewTodo todo =
             , ( "text-red-500", deleted )
             ]
         ]
-        [ a [ Route.href (Route.Todo todo.id), class "hover:underline" ] [ text todo.description ] ]
+        [ a [ Route.href (Route.Todo todo.id), class "hover:underline" ] [ text todo.description ]
+        , span [ class "ml-2 text-xs text-gray-500 no-underline" ] [ text (Todo.priorityLabel todo.priority) ]
+        ]

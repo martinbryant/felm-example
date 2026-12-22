@@ -39,7 +39,12 @@ let private canRemove = requiresRole "todo-remove" forbidden
 
 let private notFound = RequestErrors.NOT_FOUND "Todo not found"
 
-type NewTodo = { Description: string }
+/// `Priority` is optional so clients that predate priorities still work: it defaults to medium.
+type NewTodo =
+    {
+        Description: string
+        Priority: string option
+    }
 
 type HistoryEntry =
     {
@@ -50,7 +55,7 @@ type HistoryEntry =
 
 let private toEntry (item: TodoHistoryItem) =
     match item.Event with
-    | TodoCreated data ->
+    | TodoCreatedV2 data ->
         {
             At = item.At
             Event = "created"
@@ -113,16 +118,43 @@ let private getHistory (id: Guid) : HttpHandler =
                 return! json entries next context
         }
 
+/// Request bodies may leave optional fields out (a client that predates a field just
+/// doesn't send it). Responses are different: they always write the field, as `null`
+/// when empty, which the clients rely on, so this is a separate serializer from
+/// `jsonSerializer` below.
+let private requestSerializer =
+    let options = JsonSerializerOptions(PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
+    let fsharpOptions = JsonFSharpOptions.Default().WithSkippableOptionFields SkippableOptionFields.Always
+    let converter = JsonFSharpConverter fsharpOptions
+    options.Converters.Add converter
+    Json.Serializer options :> Json.ISerializer
+
+let parseNewTodo (json: string) : NewTodo = requestSerializer.Deserialize<NewTodo> json
+
+/// Checks a create request. The error is the message for a 400 response.
+let validate (body: NewTodo) : Result<string * Priority, string> =
+    if isNull (box body) || not (Todo.isValid body.Description) then
+        Error "A description is required"
+    else
+        let priority =
+            match body.Priority with
+            | None -> Some Medium
+            | Some text -> Priority.tryParse text
+
+        match priority with
+        | Some chosen -> Ok(body.Description.Trim(), chosen)
+        | None -> Error "Priority must be low, medium or high"
+
 let private createTodo: HttpHandler =
     canEdit
     >=> fun next context ->
         task {
-            let! body = context.BindJsonAsync<NewTodo>()
-            let isInvalid = isNull (box body) || not (Todo.isValid body.Description)
+            let! requestBody = context.ReadBodyFromRequestAsync()
+            let body = parseNewTodo requestBody
 
-            if isInvalid then
-                return! RequestErrors.BAD_REQUEST "A description is required" next context
-            else
+            match validate body with
+            | Error message -> return! RequestErrors.BAD_REQUEST message next context
+            | Ok(description, priority) ->
                 let storage = eventStorage context
                 let tenant = tenantId context
                 let id = Guid.NewGuid()
@@ -130,7 +162,8 @@ let private createTodo: HttpHandler =
                 let data =
                     {
                         Id = id
-                        Description = body.Description.Trim()
+                        Description = description
+                        Priority = priority
                     }
 
                 do! storage.AddTodo(tenant, data)
@@ -178,7 +211,7 @@ let private removeTodo (id: Guid) : HttpHandler =
 ///   POST   /api/todo                 create        { "description": "..." }
 ///   GET    /api/todo/{id}            one todo
 ///   GET    /api/todo/{id}/history    its events
-///   POST   /api/todo/{id}/complete   mark completed
+///   PUT    /api/todo/{id}/complete   mark completed
 ///   DELETE /api/todo/{id}            mark deleted
 let todoRoutes: HttpHandler =
     requiresAuthentication (challenge JwtBearerDefaults.AuthenticationScheme)
@@ -197,7 +230,8 @@ let todoRoutes: HttpHandler =
                                 routef "/%O" getTodo
                             ]
                     POST
-                    >=> choose [ routex "/?" >=> createTodo; routef "/%O/complete" completeTodo ]
+                    >=> routex "/?" >=> createTodo
+                    PUT >=> routef "/%O/complete" completeTodo
                     DELETE >=> routef "/%O" removeTodo
                 ])
 

@@ -91,7 +91,7 @@ update msg model =
                     todoPath model.id ++ "/complete"
             in
             ( model
-            , withCred model (\cred -> Api.postEmpty cred path Todo.decoder Completed)
+            , withCred model (\cred -> Api.putEmpty cred path Todo.decoder Completed)
             , Nothing
             )
 
@@ -186,6 +186,9 @@ viewTodo zone todo history =
         created =
             "Created on " ++ Format.dateTime zone todo.created
 
+        priority =
+            "Priority: " ++ Todo.priorityLabel todo.priority
+
         historyItems =
             List.map (viewHistoryItem zone) history
     in
@@ -193,7 +196,8 @@ viewTodo zone todo history =
         [ h1
             [ classList [ ( "text-2xl font-semibold", True ), ( "line-through", finished ) ] ]
             [ text todo.description ]
-        , p [ class "mb-4 text-sm text-gray-500" ] [ text created ]
+        , p [ class "text-sm text-gray-500" ] [ text created ]
+        , p [ class "mb-4 text-sm text-gray-500" ] [ text priority ]
         , div [ class "flex gap-2" ]
             [ button [ Ui.successButton, disabled finished, onClick CompleteClicked ] [ text "Complete" ]
             , button [ Ui.dangerButton, disabled deleted, onClick RemoveClicked ] [ text "Delete" ]

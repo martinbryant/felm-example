@@ -1,6 +1,7 @@
 module Reconciler
 
 open System
+open System.Runtime.ExceptionServices
 open System.Threading
 open System.Threading.Tasks
 open JasperFx.Events.Projections
@@ -105,6 +106,32 @@ let private rebuild (store: IDocumentStore) (projection: VersionedProjection) (c
         do! daemon.RebuildProjectionAsync(projectionName, cancellation)
     }
 
+/// Runs `work` holding a session-level advisory lock, and always releases it, even if
+/// `work` throws (the error is rethrown afterwards). The lock must not be taken inside a
+/// transaction: Marten's rebuild waits for any open transaction in the database that
+/// might still fill a gap in the event sequence, so a transaction held open across the
+/// rebuild stalls it forever. Nor can we rely on the pool to drop the lock: Npgsql only
+/// resets a session when the connection is next taken from the pool, so it would stay
+/// held while idle. `task` can't await inside `finally`, hence the explicit capture.
+let withAdvisoryLock (connection: NpgsqlConnection) (key: int64) (work: unit -> Task) : Task =
+    task {
+        let! _ = connection.ExecuteAsync $"select pg_advisory_lock({key})"
+
+        let! failure =
+            task {
+                try
+                    do! work ()
+                    return None
+                with error ->
+                    return Some error
+            }
+
+        let! _ = connection.ExecuteAsync $"select pg_advisory_unlock({key})"
+
+        failure
+        |> Option.iter (fun error -> ExceptionDispatchInfo.Capture(error).Throw())
+    }
+
 /// Brings every registered `VersionedProjection` up to date:
 ///  1. create any missing tables (Marten schema migration),
 ///  2. for each projection whose fingerprint differs from the stored one, replay all
@@ -122,41 +149,48 @@ let reconcile (services: IServiceProvider) (cancellation: CancellationToken) : T
 
         do! store.Storage.ApplyAllConfiguredChangesToDatabaseAsync()
 
-        // The lock lives on its own connection and transaction: Postgres releases it when
-        // the transaction ends, however this method exits. Everything else uses autocommit
-        // connections, so each projection's marker is saved as soon as its rebuild finishes.
+        // The lock lives on its own connection so the rebuild's work on other connections
+        // isn't affected by it.
         use! lockConnection = dataSource.OpenConnectionAsync cancellation
-        use! lockTransaction = lockConnection.BeginTransactionAsync cancellation
-        let! _ = lockConnection.ExecuteAsync $"select pg_advisory_xact_lock({lockKey})"
-
         use! connection = dataSource.OpenConnectionAsync cancellation
         let! _ = connection.ExecuteAsync markerDdl
 
-        for projection in projections do
-            let! stored = storedFingerprint connection projection.Key
-            let isCurrent = stored = Some projection.Fingerprint
+        let reconcileProjection (projection: VersionedProjection) =
+            task {
+                let! stored = storedFingerprint connection projection.Key
+                let isCurrent = stored = Some projection.Fingerprint
 
-            if isCurrent then
-                logger.LogInformation(
-                    "Projection {Name} is current ({Fingerprint})",
-                    projection.Key,
-                    projection.Fingerprint
-                )
-            else
-                logger.LogInformation(
-                    "Rebuilding projection {Name} into {Table} (was {Stored})",
-                    projection.Key,
-                    projection.TableName,
-                    stored
-                )
+                if isCurrent then
+                    logger.LogInformation(
+                        "Projection {Name} is current ({Fingerprint})",
+                        projection.Key,
+                        projection.Fingerprint
+                    )
+                else
+                    logger.LogInformation(
+                        "Rebuilding projection {Name} into {Table} (was {Stored})",
+                        projection.Key,
+                        projection.TableName,
+                        stored
+                    )
 
-                let! sequence = currentSequence connection
+                    let! sequence = currentSequence connection
 
-                // Normally the table is brand new, but an earlier rebuild may have been
-                // interrupted part way, and Marten doesn't clear a custom table itself.
-                let! _ = connection.ExecuteAsync $"truncate table {projection.TableName}"
-                do! rebuild store projection cancellation
-                do! record connection projection stored sequence
+                    // Normally the table is brand new, but an earlier rebuild may have been
+                    // interrupted part way, and Marten doesn't clear a custom table itself.
+                    let! _ = connection.ExecuteAsync $"truncate table {projection.TableName}"
+                    do! rebuild store projection cancellation
+                    do! record connection projection stored sequence
+            }
+
+        let reconcileAll () =
+            task {
+                for projection in projections do
+                    do! reconcileProjection projection
+            }
+            :> Task
+
+        do! withAdvisoryLock lockConnection lockKey reconcileAll
     }
 
 /// Runs `reconcile` in `StartingAsync`. The host runs every service's StartingAsync

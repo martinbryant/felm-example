@@ -10,6 +10,8 @@
     <None Include="paket.references" />
     <Compile Include="TestDatabase.fs" />
     <Compile Include="UpcastingTests.fs" />
+    <Compile Include="CreateRequestTests.fs" />
+    <Compile Include="ReconcilerTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Server\Server.fsproj" />

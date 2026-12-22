@@ -2,10 +2,37 @@ namespace Shared
 
 open System
 
-type CreatedData = { Id: Guid; Description: string }
+type Priority =
+    | Low
+    | Medium
+    | High
 
+module Priority =
+    let toString priority =
+        match priority with
+        | Low -> "low"
+        | Medium -> "medium"
+        | High -> "high"
+
+    let tryParse (value: string) =
+        match value with
+        | "low" -> Some Low
+        | "medium" -> Some Medium
+        | "high" -> Some High
+        | _ -> None
+
+type CreatedData =
+    {
+        Id: Guid
+        Description: string
+        Priority: Priority
+    }
+
+/// Events are versioned by case name: `TodoCreatedV2` added the priority. Events
+/// stored before that are the old `TodoCreated` shape, which the server upcasts when
+/// it reads them (see EventUpcasters in the server).
 type TodoEvent =
-    | TodoCreated of CreatedData
+    | TodoCreatedV2 of CreatedData
     | TodoCompleted
     | TodoDeleted
 
@@ -25,6 +52,8 @@ type Todo =
     {
         Id: Guid
         Description: string
+        /// Wire format: see `Priority.toString`.
+        Priority: string
         Created: DateTimeOffset
         Completed: DateTimeOffset option
         Deleted: DateTimeOffset option
@@ -56,6 +85,6 @@ module Todo =
 module TodoEvent =
     let toString event =
         match event with
-        | TodoCreated _ -> "Created"
+        | TodoCreatedV2 _ -> "Created"
         | TodoCompleted -> "Completed"
         | TodoDeleted -> "Deleted"

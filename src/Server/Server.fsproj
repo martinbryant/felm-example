@@ -10,6 +10,7 @@
     <Compile Include="Framework/VersionedProjection.fs" />
     <Compile Include="Framework/Reconciler.fs" />
     <Compile Include="Projections.fs" />
+    <Compile Include="EventUpcasters.fs" />
     <Compile Include="StoreConfig.fs" />
     <Compile Include="EventStorage.fs" />
     <Compile Include="Server.fs" />

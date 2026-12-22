@@ -1,4 +1,4 @@
-module Api exposing (Cred, Error(..), credFromToken, delete, errorMessage, get, post, postEmpty)
+module Api exposing (Cred, Error(..), credFromToken, delete, errorMessage, get, post, putEmpty)
 
 {-| Client for the todo REST API under `/api/todo`. Every call needs the
 `Cred` held by the `Session`.
@@ -65,15 +65,15 @@ post cred path body decoder toMsg =
     request "POST" cred path jsonBody expect
 
 
-{-| Bodiless POST, e.g. `/api/todo/{id}/complete`.
+{-| Bodiless PUT, e.g. `/api/todo/{id}/complete`.
 -}
-postEmpty : Cred -> String -> Decoder a -> (Result Error a -> msg) -> Cmd msg
-postEmpty cred path decoder toMsg =
+putEmpty : Cred -> String -> Decoder a -> (Result Error a -> msg) -> Cmd msg
+putEmpty cred path decoder toMsg =
     let
         expect =
             Http.expectJson (toResult toMsg) decoder
     in
-    request "POST" cred path Http.emptyBody expect
+    request "PUT" cred path Http.emptyBody expect
 
 
 delete : Cred -> String -> (Result Error () -> msg) -> Cmd msg

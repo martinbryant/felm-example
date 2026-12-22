@@ -1,39 +1,15 @@
 module UpcastingTests
 
 open System
+open System.Text.Json.Nodes
 open System.Threading
 open Dapper
 open Marten
-open Marten.Events
 open Microsoft.Extensions.DependencyInjection
 open Npgsql
 open Xunit
 open Shared
 open Projections
-
-/// An event shape that no longer exists in the code: `Text` was later renamed
-/// `Description`, so the upcaster below maps it to the current `TodoCreated`.
-type LegacyCreated = { Id: Guid; Text: string }
-
-let private legacyTypeName = "legacy_todo_created"
-
-/// The CLR type old rows recorded in `mt_dotnet_type`; it no longer exists in the code.
-let private legacyDotnetType = "Shared.LegacyTodoCreated, Shared"
-
-let private withLegacyUpcaster (services: IServiceCollection) =
-    let register (options: StoreOptions) =
-        options.Events.Upcast<LegacyCreated, TodoEvent>(
-            legacyTypeName,
-            fun legacy ->
-                TodoCreated
-                    {
-                        Id = legacy.Id
-                        Description = legacy.Text
-                    }
-        )
-        |> ignore
-
-    services.ConfigureMarten register |> ignore
 
 let private tenantA = "tenant-a"
 let private tenantB = "tenant-b"
@@ -50,6 +26,12 @@ let private insertEvent
     (json: string)
     =
     task {
+        // Burn a sequence value so the event table has gaps, as a real one does (rolled
+        // back transactions leave them). Marten's high-water detection then has to wait
+        // out the gaps, which is where an open transaction on another connection would
+        // stall a rebuild.
+        let! _ = connection.ExecuteAsync "select nextval('mt_events_sequence')"
+
         let! _ =
             connection.ExecuteAsync(
                 """
@@ -81,50 +63,22 @@ let private insertEvent
         return ()
     }
 
-[<Fact>]
-let ``a retired event shape is upcast to the current event when read`` () =
-    task {
-        use! app = TestDatabase.create withLegacyUpcaster
-        let store = app.Services.GetRequiredService<IDocumentStore>()
-        do! store.Storage.ApplyAllConfiguredChangesToDatabaseAsync()
+// The events as they are stored, frozen. Each is a shape some version of the code
+// wrote (FSharp.SystemTextJson's union encoding, under the type names Marten derived
+// from the F# case classes). Never edit these to match new code: when the code changes,
+// add a new shape and keep the old one for as long as such events can exist.
 
-        let streamId = Guid.NewGuid()
-        use connection = app.OpenConnection()
-
-        do!
-            insertEvent
-                connection
-                tenantA
-                streamId
-                1L
-                legacyTypeName
-                legacyDotnetType
-                $"""{{"Id":"{streamId}","Text":"old text"}}"""
-
-        use session = store.LightweightSession tenantA
-        let! events = session.Events.FetchStreamAsync streamId
-        let current = events |> Seq.map _.Data |> List.ofSeq
-
-        Assert.Equal<obj list>(
-            [
-                box (
-                    TodoCreated
-                        {
-                            Id = streamId
-                            Description = "old text"
-                        }
-                )
-            ],
-            current
-        )
-    }
-
-/// The JSON each current event is stored as (FSharp.SystemTextJson's union encoding),
-/// under the type names Marten derived from the F# case classes.
-let private created (id: Guid) (description: string) =
+/// v1: before priorities. Retired; read through the upcaster in EventUpcasters.
+let private createdV1 (id: Guid) (description: string) =
     "todo_created",
     "Shared.TodoEvent+TodoCreated, Shared",
     $"""{{"Case":"TodoCreated","Fields":[{{"Id":"{id}","Description":"{description}"}}]}}"""
+
+/// v2: with a priority. The current shape.
+let private createdV2 (id: Guid) (description: string) (priority: string) =
+    "todo_created_v2",
+    "Shared.TodoEvent+TodoCreatedV2, Shared",
+    $"""{{"Case":"TodoCreatedV2","Fields":[{{"Id":"{id}","Description":"{description}","Priority":{{"Case":"{priority}"}}}}]}}"""
 
 let private completed =
     "__todo_completed", "Shared.TodoEvent+_TodoCompleted, Shared", """{"Case":"TodoCompleted"}"""
@@ -132,42 +86,115 @@ let private completed =
 let private deleted =
     "__todo_deleted", "Shared.TodoEvent+_TodoDeleted, Shared", """{"Case":"TodoDeleted"}"""
 
-let private legacyCreated (id: Guid) (text: string) =
-    legacyTypeName, legacyDotnetType, $"""{{"Id":"{id}","Text":"{text}"}}"""
+let private ignoreConfiguration (_: IServiceCollection) = ()
+
+[<Fact>]
+let ``a v1 TodoCreated is upcast to v2 with medium priority when read`` () =
+    task {
+        use! app = TestDatabase.create ignoreConfiguration
+        let store = app.Services.GetRequiredService<IDocumentStore>()
+        do! store.Storage.ApplyAllConfiguredChangesToDatabaseAsync()
+
+        let streamId = Guid.NewGuid()
+        let typeName, dotnetType, json = createdV1 streamId "old todo"
+        use connection = app.OpenConnection()
+        do! insertEvent connection tenantA streamId 1L typeName dotnetType json
+
+        use session = store.LightweightSession tenantA
+        let! events = session.Events.FetchStreamAsync streamId
+        let current = events |> Seq.map _.Data |> List.ofSeq
+
+        let expected: CreatedData =
+            {
+                Id = streamId
+                Description = "old todo"
+                Priority = Medium
+            }
+
+        Assert.Equal<obj list>([ box (TodoCreatedV2 expected) ], current)
+    }
+
+[<CLIMutable>]
+type private StoredEvent = { event_type: string; json: string }
+
+[<Fact>]
+let ``a new todo is stored as TodoCreatedV2 and keeps its priority`` () =
+    task {
+        use! app = TestDatabase.create ignoreConfiguration
+        do! Reconciler.reconcile app.Services CancellationToken.None
+
+        let store = app.Services.GetRequiredService<IDocumentStore>()
+        let dataSource = app.Services.GetRequiredService<NpgsqlDataSource>()
+        let projection = app.Services.GetRequiredService<TodoProjection>()
+        let storage = EventStore.EventStorage(store, dataSource, projection.TableName)
+
+        let id = Guid.NewGuid()
+
+        let data: CreatedData =
+            {
+                Id = id
+                Description = "write tests"
+                Priority = High
+            }
+
+        do! storage.AddTodo(tenantA, data)
+        let! todo = storage.GetTodo(tenantA, id)
+
+        Assert.Equal("high", todo.Priority)
+
+        // The stored shape must match the frozen v2 fixture the rebuild test replays.
+        // jsonb reorders object keys, so compare the JSON structurally.
+        use connection = app.OpenConnection()
+
+        let! stored =
+            connection.QuerySingleAsync<StoredEvent>(
+                "select type as event_type, data::text as json from mt_events where stream_id = @id",
+                {| id = id |}
+            )
+
+        let expectedType, _, expectedJson = createdV2 id "write tests" "High"
+        let expectedNode = JsonNode.Parse expectedJson
+        let storedNode = JsonNode.Parse stored.json
+
+        Assert.Equal(expectedType, stored.event_type)
+        Assert.True(JsonNode.DeepEquals(expectedNode, storedNode), $"Stored JSON was {stored.json}")
+    }
 
 [<CLIMutable>]
 type private Row =
     {
         tenant_id: string
         description: string
+        priority: string
         status: string
     }
 
 /// The guard for the whole versioning approach: history written by every earlier
 /// version of the code, in every shape it ever used, must still rebuild into the
-/// current projection table. When an event shape is retired, add it here (never remove
-/// it while events of that shape can exist in a real database).
-[<Fact>]
+/// current projection table.
+[<Fact(Timeout = 60000)>]
 let ``history in every event shape rebuilds into the current projection table`` () =
     task {
-        use! app = TestDatabase.create withLegacyUpcaster
+        use! app = TestDatabase.create ignoreConfiguration
         let store = app.Services.GetRequiredService<IDocumentStore>()
         do! store.Storage.ApplyAllConfiguredChangesToDatabaseAsync()
 
         let completedLater = Guid.NewGuid()
-        let legacyThenDeleted = Guid.NewGuid()
+        let v1ThenDeleted = Guid.NewGuid()
         let untouched = Guid.NewGuid()
         let deletedThenCompleted = Guid.NewGuid()
         let otherTenant = Guid.NewGuid()
 
         let history =
             [
-                tenantA, completedLater, [ created completedLater "pay rent"; completed ]
-                tenantA, legacyThenDeleted, [ legacyCreated legacyThenDeleted "old text"; deleted ]
-                tenantA, untouched, [ created untouched "water plants" ]
+                tenantA, completedLater, [ createdV2 completedLater "pay rent" "High"; completed ]
+                tenantA, v1ThenDeleted, [ createdV1 v1ThenDeleted "old todo"; deleted ]
+                tenantA, untouched, [ createdV2 untouched "water plants" "Low" ]
                 // Deleted wins over a later completion.
-                tenantA, deletedThenCompleted, [ created deletedThenCompleted "call bank"; deleted; completed ]
-                tenantB, otherTenant, [ legacyCreated otherTenant "other tenant" ]
+                tenantA,
+                deletedThenCompleted,
+                [ createdV2 deletedThenCompleted "call bank" "Medium"; deleted; completed ]
+                tenantB, otherTenant, [ createdV1 otherTenant "other tenant" ]
             ]
 
         use connection = app.OpenConnection()
@@ -183,23 +210,24 @@ let ``history in every event shape rebuilds into the current projection table`` 
         let table = projection.TableName
 
         let! rows =
-            connection.QueryAsync<Row> $"select tenant_id, description, status from {table} order by description"
+            connection.QueryAsync<Row>
+                $"select tenant_id, description, priority, status from {table} order by description"
 
         let actual =
             rows
-            |> Seq.map (fun row -> row.tenant_id, row.description, row.status)
+            |> Seq.map (fun row -> row.tenant_id, row.description, row.priority, row.status)
             |> List.ofSeq
 
         let expected =
             [
-                tenantA, "call bank", "deleted"
-                tenantA, "old text", "deleted"
-                tenantB, "other tenant", "current"
-                tenantA, "pay rent", "completed"
-                tenantA, "water plants", "current"
+                tenantA, "call bank", "medium", "deleted"
+                tenantA, "old todo", "medium", "deleted"
+                tenantB, "other tenant", "medium", "current"
+                tenantA, "pay rent", "high", "completed"
+                tenantA, "water plants", "low", "current"
             ]
 
-        Assert.Equal<(string * string * string) list>(expected, actual)
+        Assert.Equal<(string * string * string * string) list>(expected, actual)
 
         let! recorded =
             connection.QuerySingleAsync<string> "select fingerprint from projection_fingerprint where name = 'todo'"
