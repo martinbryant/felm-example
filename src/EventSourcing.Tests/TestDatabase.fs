@@ -60,7 +60,9 @@ let private wireNotes (services: IServiceCollection) =
         options.Projections.Add(noteProjection, ProjectionLifecycle.Inline)
         options.Projections.Add(NoteHistoryProjection(), ProjectionLifecycle.Live)
 
-    addEventSourcing services projections configureNotes |> ignore
+    let eventUnions = [ noteEvents ]
+
+    addEventSourcing services projections eventUnions configureNotes |> ignore
 
 /// Creates the database and builds the app against it. `configure` can add to the
 /// service collection after the production wiring, e.g. extra upcasters in a test.

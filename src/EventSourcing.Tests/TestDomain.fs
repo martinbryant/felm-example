@@ -7,13 +7,22 @@ open JasperFx.Events
 open Marten
 open Marten.Events.Aggregation
 open Weasel.Postgresql.Tables
+open EventTypes
 open VersionedProjection
 
 /// A deliberately tiny domain, just enough to exercise the framework without
-/// depending on any app: notes that are added and then edited.
+/// depending on any app: notes that are added and then edited. The cases cover each
+/// payload shape: named fields, a single record, and no data at all.
+type NoteMove = { Folder: string; Position: int }
+
 type NoteEvent =
     | NoteAdded of body: string
     | NoteEdited of body: string
+    | NoteMoved of NoteMove
+    | NoteArchived
+
+/// Note events take the default alias, the snake_case of the case name.
+let noteEvents = eventUnion<NoteEvent> ()
 
 /// A row of the note table; field names are the column names.
 [<CLIMutable>]
@@ -54,6 +63,8 @@ type NoteProjection() =
                     e.Timestamp
                 )
             | NoteEdited body -> ops.QueueSqlCommand($"update {table} set body = ? where id = ?", body, e.StreamId)
+            | NoteMoved _
+            | NoteArchived -> ()
         | _ -> ()
 
         ValueTask.CompletedTask

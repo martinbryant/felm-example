@@ -263,7 +263,9 @@ let marten (services: IServiceCollection) =
     let projections: VersionedProjection list = [ todoProjection ]
     let configureTodo = StoreConfig.configure todoProjection
 
-    addEventSourcing services projections configureTodo
+    let eventUnions = [ StoreConfig.todoEvents ]
+
+    addEventSourcing services projections eventUnions configureTodo
 
 let jwt (services: IServiceCollection) =
     let config = services.BuildServiceProvider().GetService<IConfiguration>()

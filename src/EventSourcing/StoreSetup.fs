@@ -9,29 +9,40 @@ open Marten
 open Microsoft.Extensions.Configuration
 open Microsoft.Extensions.DependencyInjection
 open Npgsql
+open EventTypes
 open Reconciler
+open Weasel.Core
 open VersionedProjection
 
 /// The Marten options every app on this framework shares: tenancy per event row, schema
-/// objects created on demand, and F# unions and options serialized with FSharp.SystemTextJson.
-let configureDefaults (connectionString: string) (options: StoreOptions) =
+/// objects created on demand, camelCase JSON, F# unions and options serialized with
+/// FSharp.SystemTextJson, and each event union stored under its pinned aliases (EventTypes).
+let configureDefaults (connectionString: string) (eventUnions: EventUnion list) (options: StoreOptions) =
     options.Connection connectionString
     options.AutoCreateSchemaObjects <- AutoCreate.CreateOrUpdate
     options.Events.TenancyStyle <- TenancyStyle.Conjoined
 
+    // Event unions go first so their converters win over the general F# one.
     let configureJson (serializerOptions: JsonSerializerOptions) =
+        for eventUnion in eventUnions do
+            serializerOptions.Converters.Add eventUnion.Converter
+
         let converter = JsonFSharpConverter()
         serializerOptions.Converters.Add converter
 
-    options.UseSystemTextJsonForSerialization(configure = configureJson)
+    options.UseSystemTextJsonForSerialization(casing = Casing.CamelCase, configure = configureJson)
+
+    for eventUnion in eventUnions do
+        eventUnion.Register options
 
 /// Registers everything an event-sourced app needs: the Postgres data source (from the
 /// `Db` connection string), Marten with the shared defaults, each versioned projection,
 /// and the reconciler that rebuilds changed projections before the host listens.
-/// `configure` adds the app's own Marten options (projections, upcasters).
+/// `eventUnions` pins the event type names (see `EventTypes.eventUnion`). `configure` adds the app's own Marten options (projections, upcasters).
 let addEventSourcing
     (services: IServiceCollection)
     (projections: VersionedProjection list)
+    (eventUnions: EventUnion list)
     (configure: StoreOptions -> unit)
     =
     // Dapper.FSharp reads projection tables; it needs F# options mapped to nullable columns.
@@ -51,7 +62,7 @@ let addEventSourcing
             let config = services.BuildServiceProvider().GetService<IConfiguration>()
             let connectionString = config.GetConnectionString "Db"
 
-            configureDefaults connectionString options
+            configureDefaults connectionString eventUnions options
             configure options)
     |> ignore
 

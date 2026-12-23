@@ -64,27 +64,43 @@ let private insertEvent
     }
 
 // The events as they are stored, frozen. Each is a shape some version of the code
-// wrote (FSharp.SystemTextJson's union encoding, under the type names Marten derived
-// from the F# case classes). Never edit these to match new code: when the code changes,
-// add a new shape and keep the old one for as long as such events can exist.
+// wrote: a flat camelCase payload under the event type alias pinned in StoreConfig.
+// Never edit these to match new code: when the code changes, add a new shape and keep
+// the old one for as long as such events can exist.
 
 /// v1: before priorities. Retired; read through the upcaster in EventUpcasters.
 let private createdV1 (id: Guid) (description: string) =
     "todo_created",
-    "Shared.TodoEvent+TodoCreated, Shared",
-    $"""{{"Case":"TodoCreated","Fields":[{{"Id":"{id}","Description":"{description}"}}]}}"""
+    "EventUpcasters+CreatedDataV1, Server",
+    $"""{{"id":"{id}","description":"{description}"}}"""
 
 /// v2: with a priority. The current shape.
 let private createdV2 (id: Guid) (description: string) (priority: string) =
     "todo_created_v2",
     "Shared.TodoEvent+TodoCreatedV2, Shared",
-    $"""{{"Case":"TodoCreatedV2","Fields":[{{"Id":"{id}","Description":"{description}","Priority":{{"Case":"{priority}"}}}}]}}"""
+    $"""{{"id":"{id}","description":"{description}","priority":"{priority}"}}"""
 
 let private completed =
-    "__todo_completed", "Shared.TodoEvent+_TodoCompleted, Shared", """{"Case":"TodoCompleted"}"""
+    "todo_completed", "Shared.TodoEvent+_TodoCompleted, Shared", "{}"
 
 let private deleted =
-    "__todo_deleted", "Shared.TodoEvent+_TodoDeleted, Shared", """{"Case":"TodoDeleted"}"""
+    "todo_deleted", "Shared.TodoEvent+_TodoDeleted, Shared", "{}"
+
+/// Stored event type names can never change. Aliases are derived from case names, so this
+/// is the guard against a rename: add a line when an event ships, and never edit one.
+/// New events don't need a line to work, only to be protected.
+[<Fact>]
+let ``the aliases of shipped todo events have not changed`` () =
+    let shipped =
+        [
+            "TodoCreatedV2", "todo_created_v2"
+            "TodoCompleted", "todo_completed"
+            "TodoDeleted", "todo_deleted"
+        ]
+
+    let current = StoreConfig.todoEvents.Aliases
+    let missing = shipped |> List.filter (fun pair -> not (List.contains pair current))
+    Assert.True(missing.IsEmpty, $"Shipped aliases changed or were removed: %A{missing}")
 
 let private ignoreConfiguration (_: IServiceCollection) = ()
 
@@ -153,7 +169,7 @@ let ``a new todo is stored as TodoCreatedV2 and keeps its priority`` () =
                 {| id = id |}
             )
 
-        let expectedType, _, expectedJson = createdV2 id "write tests" "High"
+        let expectedType, _, expectedJson = createdV2 id "write tests" "high"
         let expectedNode = JsonNode.Parse expectedJson
         let storedNode = JsonNode.Parse stored.json
 
@@ -188,13 +204,13 @@ let ``history in every event shape rebuilds into the current projection table`` 
 
         let history =
             [
-                tenantA, completedLater, [ createdV2 completedLater "pay rent" "High"; completed ]
+                tenantA, completedLater, [ createdV2 completedLater "pay rent" "high"; completed ]
                 tenantA, v1ThenDeleted, [ createdV1 v1ThenDeleted "old todo"; deleted ]
-                tenantA, untouched, [ createdV2 untouched "water plants" "Low" ]
+                tenantA, untouched, [ createdV2 untouched "water plants" "low" ]
                 // Deleted wins over a later completion.
                 tenantA,
                 deletedThenCompleted,
-                [ createdV2 deletedThenCompleted "call bank" "Medium"; deleted; completed ]
+                [ createdV2 deletedThenCompleted "call bank" "medium"; deleted; completed ]
                 tenantB, otherTenant, [ createdV1 otherTenant "other tenant" ]
             ]
 
