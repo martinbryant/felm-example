@@ -3,7 +3,6 @@ module TestDatabase
 open System
 open System.Threading.Tasks
 open Dapper
-open Marten
 open Microsoft.Extensions.Configuration
 open Microsoft.Extensions.DependencyInjection
 open Npgsql

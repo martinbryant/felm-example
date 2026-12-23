@@ -4,10 +4,13 @@ open System
 open Marten
 open Microsoft.Extensions.DependencyInjection
 open Xunit
-open Shared
+open TestDomain
 open EventWriter
 
 let private ignoreConfiguration (_: IServiceCollection) = ()
+
+let private firstEdit = NoteEdited "first edit"
+let private secondEdit = NoteEdited "second edit"
 
 let private tenantA = "tenant-a"
 let private tenantB = "tenant-b"
@@ -38,13 +41,13 @@ let ``a single append lands in the tenant's stream`` () =
             events {
                 use_store store
                 use_tenant_id tenantA
-                append streamId TodoCompleted
+                append streamId firstEdit
                 save
             }
             |> Async.StartAsTask
 
         let! stored = fetch store tenantA streamId
-        Assert.Equal<obj list>([ box TodoCompleted ], stored)
+        Assert.Equal<obj list>([ box firstEdit ], stored)
     }
 
 [<Fact>]
@@ -58,14 +61,14 @@ let ``two appends in one expression are both stored in order`` () =
             events {
                 use_store store
                 use_tenant_id tenantA
-                append streamId TodoCompleted
-                append streamId TodoDeleted
+                append streamId firstEdit
+                append streamId secondEdit
                 save
             }
             |> Async.StartAsTask
 
         let! stored = fetch store tenantA streamId
-        Assert.Equal<obj list>([ box TodoCompleted; box TodoDeleted ], stored)
+        Assert.Equal<obj list>([ box firstEdit; box secondEdit ], stored)
     }
 
 [<Fact>]
@@ -94,7 +97,7 @@ let ``events without a save fail`` () =
             events {
                 use_store store
                 use_tenant_id tenantA
-                append streamId TodoCompleted
+                append streamId firstEdit
             }
 
         let! error = Assert.ThrowsAsync<InvalidOperationException>(fun () -> Async.StartAsTask work :> System.Threading.Tasks.Task)
@@ -114,14 +117,14 @@ let ``a missing store or tenant id fails`` () =
         let noStore =
             events {
                 use_tenant_id tenantA
-                append streamId TodoCompleted
+                append streamId firstEdit
                 save
             }
 
         let noTenant =
             events {
                 use_store store
-                append streamId TodoCompleted
+                append streamId firstEdit
                 save
             }
 
@@ -143,7 +146,7 @@ let ``a stream is invisible to another tenant`` () =
             events {
                 use_store store
                 use_tenant_id tenantA
-                append streamId TodoCompleted
+                append streamId firstEdit
                 save
             }
             |> Async.StartAsTask
@@ -159,25 +162,20 @@ let ``start_stream creates a stream and a later append in the same expression jo
         use _ = app
         let streamId = Guid.NewGuid()
 
-        let data: CreatedData =
-            {
-                Id = streamId
-                Description = "new"
-                Priority = High
-            }
+        let added = NoteAdded "new"
 
         do!
             events {
                 use_store store
                 use_tenant_id tenantA
-                start_stream streamId (TodoCreatedV2 data)
-                append streamId TodoCompleted
+                start_stream streamId added
+                append streamId firstEdit
                 save
             }
             |> Async.StartAsTask
 
         let! stored = fetch store tenantA streamId
-        Assert.Equal<obj list>([ box (TodoCreatedV2 data); box TodoCompleted ], stored)
+        Assert.Equal<obj list>([ box added; box firstEdit ], stored)
     }
 
 [<Fact>]
@@ -191,7 +189,7 @@ let ``start_stream fails when the stream already exists`` () =
             events {
                 use_store store
                 use_tenant_id tenantA
-                start_stream streamId TodoCompleted
+                start_stream streamId firstEdit
                 save
             }
 
@@ -199,5 +197,5 @@ let ``start_stream fails when the stream already exists`` () =
         let! _ = Assert.ThrowsAnyAsync<exn>(fun () -> Async.StartAsTask start :> System.Threading.Tasks.Task)
 
         let! stored = fetch store tenantA streamId
-        Assert.Equal<obj list>([ box TodoCompleted ], stored)
+        Assert.Equal<obj list>([ box firstEdit ], stored)
     }

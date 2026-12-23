@@ -5,7 +5,17 @@ nuget Saturn
 nuget FSharp.SystemTextJson
 nuget Marten ~> 9
 nuget Dapper.FSharp
-# Fable.Remoting.Server accepts >= 2.3, which resolves to 11.x (net11 only)
+# Transitive packages pinned past known high severity advisories (NU1903,
+# GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89); drop once the parents ship fixed ranges.
+# System.Text.Json is pulled in by (see `dotnet paket why System.Text.Json`):
+#   Marten -> JasperFx -> Microsoft.Extensions.Hosting -> Microsoft.Extensions.Configuration.Json
+#   Saturn -> Giraffe -> FSharp.SystemTextJson
+#   xunit.v3 (tests only) -> ... -> Microsoft.Testing.Extensions.Telemetry -> ... -> System.ClientModel -> System.Memory.Data
+# Microsoft.Bcl.Cryptography is pulled in by:
+#   Saturn -> Microsoft.AspNetCore.Authentication.JwtBearer -> Microsoft.IdentityModel.Protocols.OpenIdConnect
+#     -> Microsoft.IdentityModel.Protocols -> Microsoft.IdentityModel.Tokens
+nuget System.Text.Json >= 11.0.1
+nuget Microsoft.Bcl.Cryptography >= 10.0.16
 nuget Microsoft.AspNetCore.WebUtilities ~> 10.0
 nuget Microsoft.Net.Http.Headers ~> 10.0
 nuget Newtonsoft.Json

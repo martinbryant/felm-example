@@ -4,7 +4,7 @@ open System
 open Marten
 open Microsoft.Extensions.DependencyInjection
 open Xunit
-open Shared
+open TestDomain
 open EventWriter
 open AggregateReader
 
@@ -21,19 +21,15 @@ let private startStore () =
         return app, store
     }
 
-let private writeTodo (store: IDocumentStore) (tenantId: string) (streamId: Guid) =
-    let data: CreatedData =
-        {
-            Id = streamId
-            Description = "history"
-            Priority = Low
-        }
+let private added = NoteAdded "history"
+let private edited = NoteEdited "edited"
 
+let private writeNote (store: IDocumentStore) (tenantId: string) (streamId: Guid) =
     events {
         use_store store
         use_tenant_id tenantId
-        start_stream streamId (TodoCreatedV2 data)
-        append streamId TodoCompleted
+        start_stream streamId added
+        append streamId edited
         save
     }
     |> Async.StartAsTask
@@ -47,10 +43,10 @@ let ``an existing stream is rebuilt into the aggregate`` () =
         let! app, store = startStore ()
         use _ = app
         let streamId = Guid.NewGuid()
-        do! writeTodo store tenantA streamId
+        do! writeNote store tenantA streamId
 
         let! found =
-            aggregate<TodoHistory> {
+            aggregate<NoteHistory> {
                 use_store store
                 use_tenant_id tenantA
                 stream streamId
@@ -58,9 +54,8 @@ let ``an existing stream is rebuilt into the aggregate`` () =
             |> Async.StartAsTask
 
         let history = Option.get found
-        let kinds = history.Items |> List.map (fun item -> TodoEvent.toString item.Event)
         Assert.Equal(streamId, history.Id)
-        Assert.Equal<string list>([ "Created"; "Completed" ], kinds)
+        Assert.Equal<NoteEvent list>([ added; edited ], history.Events)
     }
 
 [<Fact>]
@@ -70,7 +65,7 @@ let ``a missing stream is None`` () =
         use _ = app
 
         let! found =
-            aggregate<TodoHistory> {
+            aggregate<NoteHistory> {
                 use_store store
                 use_tenant_id tenantA
                 stream (Guid.NewGuid())
@@ -86,10 +81,10 @@ let ``a stream is invisible to another tenant`` () =
         let! app, store = startStore ()
         use _ = app
         let streamId = Guid.NewGuid()
-        do! writeTodo store tenantA streamId
+        do! writeNote store tenantA streamId
 
         let! found =
-            aggregate<TodoHistory> {
+            aggregate<NoteHistory> {
                 use_store store
                 use_tenant_id tenantB
                 stream streamId
@@ -107,19 +102,19 @@ let ``a missing store, tenant or stream fails with a clear message`` () =
         let streamId = Guid.NewGuid()
 
         let noStore =
-            aggregate<TodoHistory> {
+            aggregate<NoteHistory> {
                 use_tenant_id tenantA
                 stream streamId
             }
 
         let noTenant =
-            aggregate<TodoHistory> {
+            aggregate<NoteHistory> {
                 use_store store
                 stream streamId
             }
 
         let noStream =
-            aggregate<TodoHistory> {
+            aggregate<NoteHistory> {
                 use_store store
                 use_tenant_id tenantA
             }

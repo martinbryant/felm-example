@@ -11,12 +11,9 @@
     <Compile Include="TestDatabase.fs" />
     <Compile Include="UpcastingTests.fs" />
     <Compile Include="CreateRequestTests.fs" />
-    <Compile Include="ReconcilerTests.fs" />
-    <Compile Include="EventWriterTests.fs" />
-    <Compile Include="QueryReaderTests.fs" />
-    <Compile Include="AggregateReaderTests.fs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\EventSourcing\EventSourcing.fsproj" />
     <ProjectReference Include="..\Server\Server.fsproj" />
     <ProjectReference Include="..\Shared\Shared.fsproj" />
   </ItemGroup>

@@ -5,12 +5,11 @@ open System.Security.Claims
 open System.Text.Json
 open System.Text.Json.Serialization
 open Marten
-open Dapper.FSharp.PostgreSQL
 open Npgsql
 open EventStore
 open Projections
 open VersionedProjection
-open Reconciler
+open StoreSetup
 open Shared
 open Microsoft.AspNetCore.Authentication.JwtBearer
 open Microsoft.AspNetCore.Builder
@@ -258,30 +257,13 @@ let webApp =
     choose [ routeStartsWith "/api/todo" >=> todoRoutes; apiNotFound; spaFallback ]
 
 let marten (services: IServiceCollection) =
-    // Dapper.FSharp reads the `todo` table; it needs F# options mapped to nullable columns.
-    OptionTypes.register ()
-
-    services.AddSingleton<NpgsqlDataSource>(fun provider ->
-        let config = provider.GetService<IConfiguration>()
-        let connectionString = config.GetConnectionString "Db"
-        NpgsqlDataSource.Create connectionString)
-    |> ignore
-
     let todoProjection = TodoProjection()
     services.AddSingleton<TodoProjection> todoProjection |> ignore
-    services.AddSingleton<VersionedProjection> todoProjection |> ignore
 
-    services
-        .AddMarten(fun (options: StoreOptions) ->
-            let config = services.BuildServiceProvider().GetService<IConfiguration>()
-            let connectionString = config.GetConnectionString "Db"
+    let projections: VersionedProjection list = [ todoProjection ]
+    let configureTodo = StoreConfig.configure todoProjection
 
-            StoreConfig.configure connectionString todoProjection options)
-    |> ignore
-
-    services.AddHostedService<ProjectionReconciler>() |> ignore
-
-    services
+    addEventSourcing services projections configureTodo
 
 let jwt (services: IServiceCollection) =
     let config = services.BuildServiceProvider().GetService<IConfiguration>()

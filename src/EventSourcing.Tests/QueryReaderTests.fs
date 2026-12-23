@@ -6,36 +6,25 @@ open Dapper.FSharp.PostgreSQL
 open Microsoft.Extensions.DependencyInjection
 open Npgsql
 open Xunit
-open Shared
-open Projections
+open TestDomain
 open EventWriter
 open QueryReader
 
 let private tenantA = "tenant-a"
 let private tenantB = "tenant-b"
 
-[<CLIMutable>]
-type private DescriptionRow = { description: string }
-
 let private ignoreConfiguration (_: IServiceCollection) = ()
 
-let private createTodo (app: TestDatabase.TestApp) (tenantId: string) (description: string) =
+let private createNote (app: TestDatabase.TestApp) (tenantId: string) (description: string) =
     task {
         let store = app.Services.GetRequiredService<Marten.IDocumentStore>()
         let id = Guid.NewGuid()
-
-        let data: CreatedData =
-            {
-                Id = id
-                Description = description
-                Priority = Medium
-            }
 
         do!
             events {
                 use_store store
                 use_tenant_id tenantId
-                start_stream id (TodoCreatedV2 data)
+                start_stream id (NoteAdded description)
                 save
             }
             |> Async.StartAsTask
@@ -48,8 +37,8 @@ let private start () =
         let! app = TestDatabase.create ignoreConfiguration
         do! Reconciler.reconcile app.Services CancellationToken.None
         let dataSource = app.Services.GetRequiredService<NpgsqlDataSource>()
-        let projection = app.Services.GetRequiredService<TodoProjection>()
-        let table = table'<EventStore.TodoRow> projection.TableName
+        let projection = app.Services.GetRequiredService<NoteProjection>()
+        let table = table'<NoteRow> projection.TableName
         return app, dataSource, table
     }
 
@@ -61,25 +50,25 @@ let ``rows returns the mapped rows for one tenant in order`` () =
     task {
         let! app, dataSource, table = start ()
         use _ = app
-        let! _ = createTodo app tenantA "first"
-        let! _ = createTodo app tenantA "second"
-        let! _ = createTodo app tenantB "other tenant"
+        let! _ = createNote app tenantA "first"
+        let! _ = createNote app tenantA "second"
+        let! _ = createNote app tenantB "other tenant"
 
         // Dapper.FSharp reads captured locals, not module-level values.
         let tenant = tenantA
 
         let everything =
             select {
-                for todoRow in table do
-                    where (todoRow.tenant_id = tenant)
-                    orderBy todoRow.created
+                for noteRow in table do
+                    where (noteRow.tenant_id = tenant)
+                    orderBy noteRow.created
             }
 
         let! descriptions =
             rows {
                 use_data_source dataSource
                 query everything
-                map (fun (todoRow: EventStore.TodoRow) -> todoRow.description)
+                map (fun (noteRow: NoteRow) -> noteRow.body)
             }
             |> Async.StartAsTask
 
@@ -91,27 +80,27 @@ let ``row returns Some for a hit and None for a miss`` () =
     task {
         let! app, dataSource, table = start ()
         use _ = app
-        let! id = createTodo app tenantA "find me"
+        let! id = createNote app tenantA "find me"
 
         let hitQuery =
             select {
-                for todoRow in table do
-                    where (todoRow.id = id)
+                for noteRow in table do
+                    where (noteRow.id = id)
             }
 
         let missingId = Guid.NewGuid()
 
         let missQuery =
             select {
-                for todoRow in table do
-                    where (todoRow.id = missingId)
+                for noteRow in table do
+                    where (noteRow.id = missingId)
             }
 
         let! hit =
             row {
                 use_data_source dataSource
                 query hitQuery
-                map (fun (todoRow: EventStore.TodoRow) -> todoRow.description)
+                map (fun (noteRow: NoteRow) -> noteRow.body)
             }
             |> Async.StartAsTask
 
@@ -119,7 +108,7 @@ let ``row returns Some for a hit and None for a miss`` () =
             row {
                 use_data_source dataSource
                 query missQuery
-                map (fun (todoRow: EventStore.TodoRow) -> todoRow.description)
+                map (fun (noteRow: NoteRow) -> noteRow.body)
             }
             |> Async.StartAsTask
 
@@ -137,11 +126,11 @@ let ``a missing data source, query or map fails with a clear message`` () =
 
         let anyQuery =
             select {
-                for todoRow in table do
-                    where (todoRow.tenant_id = tenant)
+                for noteRow in table do
+                    where (noteRow.tenant_id = tenant)
             }
 
-        let mapper (todoRow: EventStore.TodoRow) = todoRow.description
+        let mapper (noteRow: NoteRow) = noteRow.body
 
         let noDataSource =
             rows {
