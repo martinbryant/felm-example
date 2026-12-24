@@ -1,4 +1,4 @@
-module QueryReader
+module EventSourcing.QueryReader
 
 open Dapper.FSharp.PostgreSQL
 open Npgsql

@@ -1,6 +1,6 @@
 module StoreConfig
 
-open EventTypes
+open EventSourcing.EventTypes
 open JasperFx.Events.Projections
 open Marten
 open Projections

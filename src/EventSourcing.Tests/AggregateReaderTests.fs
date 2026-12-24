@@ -5,8 +5,8 @@ open Marten
 open Microsoft.Extensions.DependencyInjection
 open Xunit
 open TestDomain
-open EventWriter
-open AggregateReader
+open EventSourcing.EventWriter
+open EventSourcing.AggregateReader
 
 let private tenantA = "tenant-a"
 let private tenantB = "tenant-b"

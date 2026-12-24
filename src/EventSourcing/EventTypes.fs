@@ -1,4 +1,4 @@
-module EventTypes
+module EventSourcing.EventTypes
 
 open System
 open System.Text.Json

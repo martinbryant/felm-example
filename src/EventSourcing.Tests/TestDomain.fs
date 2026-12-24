@@ -7,8 +7,8 @@ open JasperFx.Events
 open Marten
 open Marten.Events.Aggregation
 open Weasel.Postgresql.Tables
-open EventTypes
-open VersionedProjection
+open EventSourcing.EventTypes
+open EventSourcing.VersionedProjection
 
 /// A deliberately tiny domain, just enough to exercise the framework without
 /// depending on any app: notes that are added and then edited. The cases cover each

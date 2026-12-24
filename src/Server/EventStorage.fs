@@ -5,9 +5,9 @@ open Marten
 open Npgsql
 open System
 open Shared
-open EventWriter
-open QueryReader
-open AggregateReader
+open EventSourcing.EventWriter
+open EventSourcing.QueryReader
+open EventSourcing.AggregateReader
 
 /// A row of the `todo` table; field names are the column names.
 [<CLIMutable>]

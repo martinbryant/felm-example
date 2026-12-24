@@ -8,7 +8,7 @@ open Marten
 open Marten.Events.Aggregation
 open Weasel.Postgresql.Tables
 open Shared
-open VersionedProjection
+open EventSourcing.VersionedProjection
 
 let private buildTodoTable (tableName: string) =
     let table = Table tableName

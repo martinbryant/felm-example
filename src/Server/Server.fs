@@ -8,8 +8,8 @@ open Marten
 open Npgsql
 open EventStore
 open Projections
-open VersionedProjection
-open StoreSetup
+open EventSourcing.VersionedProjection
+open EventSourcing.StoreSetup
 open Shared
 open Microsoft.AspNetCore.Authentication.JwtBearer
 open Microsoft.AspNetCore.Builder

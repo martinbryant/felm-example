@@ -7,9 +7,9 @@ open Marten
 open Microsoft.Extensions.Configuration
 open Microsoft.Extensions.DependencyInjection
 open Npgsql
-open StoreSetup
+open EventSourcing.StoreSetup
 open TestDomain
-open VersionedProjection
+open EventSourcing.VersionedProjection
 open JasperFx.Events.Projections
 
 /// Connection to the Postgres server the tests create their throwaway databases on.

@@ -1,4 +1,4 @@
-module Reconciler
+module EventSourcing.Reconciler
 
 open System
 open System.Runtime.ExceptionServices
@@ -12,7 +12,7 @@ open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.Logging
 open Npgsql
-open VersionedProjection
+open EventSourcing.VersionedProjection
 
 /// Arbitrary constant: every instance takes this Postgres advisory lock while
 /// reconciling, so only one of them rebuilds when several start together.

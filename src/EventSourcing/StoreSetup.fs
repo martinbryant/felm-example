@@ -1,4 +1,4 @@
-module StoreSetup
+module EventSourcing.StoreSetup
 
 open System.Text.Json
 open System.Text.Json.Serialization
@@ -9,10 +9,10 @@ open Marten
 open Microsoft.Extensions.Configuration
 open Microsoft.Extensions.DependencyInjection
 open Npgsql
-open EventTypes
-open Reconciler
+open EventSourcing.EventTypes
+open EventSourcing.Reconciler
 open Weasel.Core
-open VersionedProjection
+open EventSourcing.VersionedProjection
 
 /// The Marten options every app on this framework shares: tenancy per event row, schema
 /// objects created on demand, camelCase JSON, F# unions and options serialized with

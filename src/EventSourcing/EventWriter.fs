@@ -1,4 +1,4 @@
-module EventWriter
+module EventSourcing.EventWriter
 
 open System
 open Marten

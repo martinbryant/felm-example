@@ -5,10 +5,11 @@ open System.Threading
 open Dapper.FSharp.PostgreSQL
 open Microsoft.Extensions.DependencyInjection
 open Npgsql
+open EventSourcing
 open Xunit
 open TestDomain
-open EventWriter
-open QueryReader
+open EventSourcing.EventWriter
+open EventSourcing.QueryReader
 
 let private tenantA = "tenant-a"
 let private tenantB = "tenant-b"

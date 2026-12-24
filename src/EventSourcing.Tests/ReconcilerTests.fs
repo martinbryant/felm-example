@@ -4,6 +4,7 @@ open System
 open System.Threading
 open System.Threading.Tasks
 open Dapper
+open EventSourcing
 open Xunit
 
 let private heldAdvisoryLocks (app: TestDatabase.TestApp) (key: int64) =

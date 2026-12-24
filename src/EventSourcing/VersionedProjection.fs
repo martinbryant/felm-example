@@ -1,4 +1,4 @@
-module VersionedProjection
+module EventSourcing.VersionedProjection
 
 open System
 open System.Security.Cryptography

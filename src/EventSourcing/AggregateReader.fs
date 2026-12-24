@@ -1,4 +1,4 @@
-module AggregateReader
+module EventSourcing.AggregateReader
 
 open System
 open Marten

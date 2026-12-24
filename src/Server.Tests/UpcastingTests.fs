@@ -7,6 +7,7 @@ open Dapper
 open Marten
 open Microsoft.Extensions.DependencyInjection
 open Npgsql
+open EventSourcing
 open Xunit
 open Shared
 open Projections

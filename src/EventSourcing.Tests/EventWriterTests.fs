@@ -5,7 +5,7 @@ open Marten
 open Microsoft.Extensions.DependencyInjection
 open Xunit
 open TestDomain
-open EventWriter
+open EventSourcing.EventWriter
 
 let private ignoreConfiguration (_: IServiceCollection) = ()
 

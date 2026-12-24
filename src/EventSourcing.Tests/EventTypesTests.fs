@@ -5,8 +5,8 @@ open Dapper
 open Marten
 open Microsoft.Extensions.DependencyInjection
 open Xunit
-open EventTypes
-open EventWriter
+open EventSourcing.EventTypes
+open EventSourcing.EventWriter
 open TestDomain
 
 [<CLIMutable>]
