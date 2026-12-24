@@ -75,4 +75,5 @@ type AggregateBuilder<'aggregate when 'aggregate: not struct>() =
     [<CustomOperation("stream")>]
     member _.Stream(state: AggregateState, streamId: Guid) = { state with StreamId = Some streamId }
 
-let aggregate<'aggregate when 'aggregate: not struct> = AggregateBuilder<'aggregate>()
+let aggregate<'aggregate when 'aggregate: not struct> =
+    AggregateBuilder<'aggregate>()

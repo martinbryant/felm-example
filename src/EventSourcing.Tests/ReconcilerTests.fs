@@ -51,7 +51,8 @@ let ``the advisory lock is released and the error rethrown when the work fails``
             task { failwith "rebuild failed" } :> Task
 
         let! error =
-            Assert.ThrowsAsync<Exception>(fun () -> Reconciler.withAdvisoryLock lockConnection 7301003L CancellationToken.None work)
+            Assert.ThrowsAsync<Exception>(fun () ->
+                Reconciler.withAdvisoryLock lockConnection 7301003L CancellationToken.None work)
 
         let! heldAfter = heldAdvisoryLocks app 7301003L
 

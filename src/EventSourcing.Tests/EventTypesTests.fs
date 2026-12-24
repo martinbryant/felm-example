@@ -40,7 +40,10 @@ let private append (written: NoteEvent list) =
 let ``every event shape is stored under its pinned alias as flat camelCase JSON`` () =
     task {
         let moved = NoteMoved { Folder = "inbox"; Position = 2 }
-        let! app, _, streamId = append [ NoteAdded "milk"; NoteEdited "oat milk"; moved; NoteArchived ]
+
+        let! app, _, streamId =
+            append [ NoteAdded "milk"; NoteEdited "oat milk"; moved; NoteArchived ]
+
         use _ = app
         use connection = app.OpenConnection()
 
@@ -106,6 +109,6 @@ type CollidingEvent =
 [<Fact>]
 let ``two cases that derive the same alias are rejected at startup`` () =
     let error =
-        Assert.Throws<InvalidOperationException>(fun () -> eventUnion<CollidingEvent> () |> ignore)
+        Assert.Throws<InvalidOperationException>(fun () -> eventUnion<CollidingEvent>() |> ignore)
 
     Assert.Contains("alias used twice: foo_bar", error.Message)

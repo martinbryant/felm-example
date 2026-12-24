@@ -92,12 +92,18 @@ type EventsBuilder() =
     [<CustomOperation("start_stream")>]
     member _.StartStream(state: EventsState, streamId: Guid, event: obj) =
         let pending = Start(streamId, event)
-        { state with Pending = pending :: state.Pending }
+
+        { state with
+            Pending = pending :: state.Pending
+        }
 
     [<CustomOperation("append")>]
     member _.Append(state: EventsState, streamId: Guid, event: obj) =
         let pending = Append(streamId, event)
-        { state with Pending = pending :: state.Pending }
+
+        { state with
+            Pending = pending :: state.Pending
+        }
 
     [<CustomOperation("save")>]
     member _.Save(state: EventsState) = { state with Save = true }

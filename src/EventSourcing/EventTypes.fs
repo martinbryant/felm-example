@@ -17,18 +17,17 @@ let caseType (unionType: Type) (case: UnionCaseInfo) : Type =
     else
         unionType.GetNestedType case.Name
 
-let private camelCase (name: string) = JsonNamingPolicy.CamelCase.ConvertName name
+let private camelCase (name: string) =
+    JsonNamingPolicy.CamelCase.ConvertName name
 
 /// How the values inside an event are written: camelCase names, and fieldless unions
 /// (like a priority) as their camelCase name, e.g. "high".
 let private valueOptions () =
-    let options = JsonSerializerOptions(PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
+    let options =
+        JsonSerializerOptions(PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
 
     let fsharp =
-        JsonFSharpOptions
-            .Default()
-            .WithUnionUnwrapFieldlessTags()
-            .WithUnionTagNamingPolicy(JsonNamingPolicy.CamelCase)
+        JsonFSharpOptions.Default().WithUnionUnwrapFieldlessTags().WithUnionTagNamingPolicy(JsonNamingPolicy.CamelCase)
 
     options.Converters.Add(JsonFSharpConverter fsharp)
     options
@@ -76,7 +75,8 @@ type EventUnionConverter<'union>() =
             writer.WriteEndObject()
 
     override _.Read(reader: byref<Utf8JsonReader>, typeToConvert: Type, _: JsonSerializerOptions) : 'union =
-        let found = cases |> Array.tryFind (fun case -> caseType unionType case = typeToConvert)
+        let found =
+            cases |> Array.tryFind (fun case -> caseType unionType case = typeToConvert)
 
         match found with
         | None -> raise (NotSupportedException $"{typeToConvert} is not a case of {unionType}")
@@ -121,7 +121,11 @@ let snakeCase (name: string) : string =
 
     let piece (index: int) =
         let letter = string (Char.ToLowerInvariant name[index])
-        if index > 0 && startsWord index then "_" + letter else letter
+
+        if index > 0 && startsWord index then
+            "_" + letter
+        else
+            letter
 
     let pieces = Seq.init name.Length piece
     String.Concat pieces
@@ -145,7 +149,9 @@ let eventUnion<'union> () : EventUnion =
     let unionType = typeof<'union>
     let cases = FSharpType.GetUnionCases unionType
     let aliasFor (case: UnionCaseInfo) = snakeCase case.Name
-    let aliases = cases |> Array.map (fun case -> case.Name, aliasFor case) |> List.ofArray
+
+    let aliases =
+        cases |> Array.map (fun case -> case.Name, aliasFor case) |> List.ofArray
 
     let repeated =
         aliases

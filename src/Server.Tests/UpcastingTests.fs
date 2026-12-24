@@ -71,9 +71,7 @@ let private insertEvent
 
 /// v1: before priorities. Retired; read through the upcaster in EventUpcasters.
 let private createdV1 (id: Guid) (description: string) =
-    "todo_created",
-    "EventUpcasters+CreatedDataV1, Server",
-    $"""{{"id":"{id}","description":"{description}"}}"""
+    "todo_created", "EventUpcasters+CreatedDataV1, Server", $"""{{"id":"{id}","description":"{description}"}}"""
 
 /// v2: with a priority. The current shape.
 let private createdV2 (id: Guid) (description: string) (priority: string) =
@@ -84,8 +82,7 @@ let private createdV2 (id: Guid) (description: string) (priority: string) =
 let private completed =
     "todo_completed", "Shared.TodoEvent+_TodoCompleted, Shared", "{}"
 
-let private deleted =
-    "todo_deleted", "Shared.TodoEvent+_TodoDeleted, Shared", "{}"
+let private deleted = "todo_deleted", "Shared.TodoEvent+_TodoDeleted, Shared", "{}"
 
 /// Stored event type names can never change. Aliases are derived from case names, so this
 /// is the guard against a rename: add a line when an event ships, and never edit one.

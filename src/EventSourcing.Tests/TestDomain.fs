@@ -22,7 +22,7 @@ type NoteEvent =
     | NoteArchived
 
 /// Note events take the default alias, the snake_case of the case name.
-let noteEvents = eventUnion<NoteEvent> ()
+let noteEvents = eventUnion<NoteEvent>()
 
 /// A row of the note table; field names are the column names.
 [<CLIMutable>]

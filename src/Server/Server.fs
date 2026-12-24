@@ -77,7 +77,7 @@ let private listTodos: HttpHandler =
     fun next context ->
         task {
             let storage = eventStorage context
-            
+
             let status =
                 context.TryGetQueryStringValue "status"
                 |> Option.bind TodoStatus.tryParse
@@ -119,13 +119,18 @@ let private getHistory (id: Guid) : HttpHandler =
 /// when empty, which the clients rely on, so this is a separate serializer from
 /// `jsonSerializer` below.
 let private requestSerializer =
-    let options = JsonSerializerOptions(PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
-    let fsharpOptions = JsonFSharpOptions.Default().WithSkippableOptionFields SkippableOptionFields.Always
+    let options =
+        JsonSerializerOptions(PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
+
+    let fsharpOptions =
+        JsonFSharpOptions.Default().WithSkippableOptionFields SkippableOptionFields.Always
+
     let converter = JsonFSharpConverter fsharpOptions
     options.Converters.Add converter
     Json.Serializer options :> Json.ISerializer
 
-let parseNewTodo (json: string) : NewTodo = requestSerializer.Deserialize<NewTodo> json
+let parseNewTodo (json: string) : NewTodo =
+    requestSerializer.Deserialize<NewTodo> json
 
 /// Checks a create request. The error is the message for a 400 response.
 let validate (body: NewTodo) : Result<string * Priority, string> =
@@ -234,8 +239,7 @@ let todoRoutes: HttpHandler =
                                 routef "/%O/history" getHistory
                                 routef "/%O" getTodo
                             ]
-                    POST
-                    >=> routex "/?" >=> createTodo
+                    POST >=> routex "/?" >=> createTodo
                     PUT >=> routef "/%O/complete" completeTodo
                     DELETE >=> routef "/%O" removeTodo
                 ])

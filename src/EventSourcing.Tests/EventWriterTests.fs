@@ -100,7 +100,10 @@ let ``events without a save fail`` () =
                 append streamId firstEdit
             }
 
-        let! error = Assert.ThrowsAsync<InvalidOperationException>(fun () -> Async.StartAsTask work :> System.Threading.Tasks.Task)
+        let! error =
+            Assert.ThrowsAsync<InvalidOperationException>(fun () ->
+                Async.StartAsTask work :> System.Threading.Tasks.Task)
+
         Assert.Contains("save", error.Message)
 
         let! stored = fetch store tenantA streamId
@@ -128,10 +131,16 @@ let ``a missing store or tenant id fails`` () =
                 save
             }
 
-        let! storeError = Assert.ThrowsAsync<InvalidOperationException>(fun () -> Async.StartAsTask noStore :> System.Threading.Tasks.Task)
+        let! storeError =
+            Assert.ThrowsAsync<InvalidOperationException>(fun () ->
+                Async.StartAsTask noStore :> System.Threading.Tasks.Task)
+
         Assert.Contains("use_store", storeError.Message)
 
-        let! tenantError = Assert.ThrowsAsync<InvalidOperationException>(fun () -> Async.StartAsTask noTenant :> System.Threading.Tasks.Task)
+        let! tenantError =
+            Assert.ThrowsAsync<InvalidOperationException>(fun () ->
+                Async.StartAsTask noTenant :> System.Threading.Tasks.Task)
+
         Assert.Contains("use_tenant_id", tenantError.Message)
     }
 
@@ -194,7 +203,9 @@ let ``start_stream fails when the stream already exists`` () =
             }
 
         do! Async.StartAsTask start
-        let! _ = Assert.ThrowsAnyAsync<exn>(fun () -> Async.StartAsTask start :> System.Threading.Tasks.Task)
+
+        let! _ =
+            Assert.ThrowsAnyAsync<exn>(fun () -> Async.StartAsTask start :> System.Threading.Tasks.Task)
 
         let! stored = fetch store tenantA streamId
         Assert.Equal<obj list>([ box firstEdit ], stored)

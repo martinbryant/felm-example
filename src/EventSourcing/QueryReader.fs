@@ -46,7 +46,9 @@ type QueryBuilderBase() =
 
     [<CustomOperation("use_data_source")>]
     member _.UseDataSource(state: QueryState<'result>, dataSource: NpgsqlDataSource) =
-        { state with DataSource = Some dataSource }
+        { state with
+            DataSource = Some dataSource
+        }
 
     /// The Dapper.FSharp `select { ... }` to run.
     [<CustomOperation("query")>]

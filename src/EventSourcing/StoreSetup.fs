@@ -57,13 +57,12 @@ let addEventSourcing
     for projection in projections do
         services.AddSingleton<VersionedProjection> projection |> ignore
 
-    services
-        .AddMarten(fun (options: StoreOptions) ->
-            let config = services.BuildServiceProvider().GetService<IConfiguration>()
-            let connectionString = config.GetConnectionString "Db"
+    services.AddMarten(fun (options: StoreOptions) ->
+        let config = services.BuildServiceProvider().GetService<IConfiguration>()
+        let connectionString = config.GetConnectionString "Db"
 
-            configureDefaults connectionString eventUnions options
-            configure options)
+        configureDefaults connectionString eventUnions options
+        configure options)
     |> ignore
 
     services.AddHostedService<ProjectionReconciler>() |> ignore
