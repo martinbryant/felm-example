@@ -30,8 +30,8 @@ RUN npm ci
 COPY . .
 
 # Baked into the client bundle at build time (read by Vite as import.meta.env)
-ARG VITE_AUTH_ORIGIN=https://auth.martinbryant.dev
-ENV VITE_AUTH_ORIGIN=$VITE_AUTH_ORIGIN
+ARG VITE_KEYCLOAK_URL=https://auth.martinbryant.dev
+ENV VITE_KEYCLOAK_URL=$VITE_KEYCLOAK_URL
 
 RUN dotnet run --project Build.fsproj -- Bundle
 

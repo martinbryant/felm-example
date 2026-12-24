@@ -43,7 +43,7 @@ let create (config: KeycloakConfig) : Keycloak =
 
 let config: KeycloakConfig =
     {
-        url = Env.VITE_AUTH_ORIGIN
+        url = Env.VITE_KEYCLOAK_URL
         realm = "safe-todo"
         clientId = "todo-client"
     }
